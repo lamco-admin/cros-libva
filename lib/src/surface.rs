@@ -348,8 +348,26 @@ impl<D: SurfaceMemoryDescriptor> Surface<D> {
         (self.width, self.height)
     }
 
-    /// Returns a PRIME descriptor for this surface.
+    /// Returns a PRIME descriptor for this surface, exported read-only with its planes composed
+    /// into one layer.
     pub fn export_prime(&self) -> Result<DrmPrimeSurfaceDescriptor, VaError> {
+        self.export_prime_with_flags(
+            bindings::VA_EXPORT_SURFACE_READ_ONLY | bindings::VA_EXPORT_SURFACE_COMPOSED_LAYERS,
+        )
+    }
+
+    /// Returns a PRIME descriptor for this surface, exported with `flags`.
+    ///
+    /// `flags` says what the importer does with the memory (`VA_EXPORT_SURFACE_READ_ONLY`,
+    /// `VA_EXPORT_SURFACE_WRITE_ONLY` or `VA_EXPORT_SURFACE_READ_WRITE`) and how the planes are
+    /// described (`VA_EXPORT_SURFACE_COMPOSED_LAYERS` for one layer holding them all,
+    /// `VA_EXPORT_SURFACE_SEPARATE_LAYERS` for a layer per plane). An importer that renders into
+    /// the surface, such as a Vulkan or GL conversion that fills an encoder's input, needs one of
+    /// the write flags.
+    pub fn export_prime_with_flags(
+        &self,
+        flags: u32,
+    ) -> Result<DrmPrimeSurfaceDescriptor, VaError> {
         let mut desc: bindings::VADRMPRIMESurfaceDescriptor = Default::default();
 
         // SAFETY: The pointer `desc` is passed to a trusted VA-API video driver and the driver
@@ -360,7 +378,7 @@ impl<D: SurfaceMemoryDescriptor> Surface<D> {
                 self.display.handle(),
                 self.id(),
                 bindings::VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
-                bindings::VA_EXPORT_SURFACE_READ_ONLY | bindings::VA_EXPORT_SURFACE_COMPOSED_LAYERS,
+                flags,
                 &mut desc as *mut _ as *mut c_void,
             ))
         }?;
